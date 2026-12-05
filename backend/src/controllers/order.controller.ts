@@ -173,9 +173,10 @@ export async function handleChangeOrderStatus(req: Request, res: Response): Prom
 export async function handleAssignItemTailor(req: Request, res: Response): Promise<void> {
   try {
     const { id, itemId } = req.params;
-    const { assigned_tailor_id } = req.body as { assigned_tailor_id: string | null };
+    const rawTailor = req.body.assigned_tailor_id !== undefined ? req.body.assigned_tailor_id : req.body.tailor_id;
+    const assigned_tailor_id = rawTailor || null;
 
-    const item = await assignItemTailor(id, itemId, assigned_tailor_id || null);
+    const item = await assignItemTailor(id, itemId, assigned_tailor_id);
 
     res.status(200).json({
       status: 'success',
