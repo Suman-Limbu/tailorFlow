@@ -14,6 +14,8 @@ import type {
   OrderStatusHistoryItem,
 } from '../types/order.js';
 import type { AuthUser } from '../types/auth.js';
+import { createNotification } from './notification.service.js';
+import type { NotificationType } from '../types/notification.js';
 
 export class OrderError extends Error {
   statusCode: number;
@@ -29,21 +31,17 @@ export class OrderError extends Error {
  * Standard tailoring workflow state machine transitions.
  */
 const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  'Pending': ['on work', 'Cancelled'],
-  'on work': ['Finishing', 'Pending', 'Cancelled'],
-  'Finishing': ['Ready for Pickup', 'on work', 'Cancelled'],
-  'Ready for Pickup': ['Completed', 'Finishing', 'Cancelled'],
-  'Completed': [], // Terminal
-  'Cancelled': [], // Terminal
+  pending: ['working', 'cancelled'],
+  working: ['completed', 'pending', 'cancelled'],
+  completed: [], // Terminal
+  cancelled: [], // Terminal
 };
 
 const VALID_STATUSES: OrderStatus[] = [
-  'Pending',
-  'on work',
-  'Finishing',
-  'Ready for Pickup',
-  'Completed',
-  'Cancelled',
+  'pending',
+  'working',
+  'completed',
+  'cancelled',
 ];
 
 const VALID_PRIORITIES: OrderPriority[] = ['low', 'normal', 'high', 'urgent'];
@@ -147,13 +145,14 @@ export async function createOrder(input: CreateOrderInput, creatorUserId: string
     await client.query('BEGIN');
 
     // 1. Verify customer exists
-    const customerRes = await client.query<{ id: string; full_name: string; phone: string; email: string | null }>(
-      `SELECT id, full_name, phone, email FROM customers WHERE id = $1;`,
+    const customerRes = await client.query<{ id: string; full_name: string; phone: string; email: string | null; user_id: string | null }>(
+      `SELECT id, full_name, phone, email, user_id FROM customers WHERE id = $1;`,
       [input.customer_id]
     );
     if (customerRes.rows.length === 0) {
       throw new OrderError(404, 'Customer not found.');
     }
+    const customer = customerRes.rows[0];
 
     // 2. Validate order-level assigned tailor if provided
     if (input.assigned_tailor_id) {
@@ -285,7 +284,7 @@ export async function createOrder(input: CreateOrderInput, creatorUserId: string
       `INSERT INTO orders (
          order_number, customer_id, assigned_tailor_id, status, priority, due_date,
          total_amount, discount_amount, paid_amount, payment_status, notes, created_by
-       ) VALUES ($1, $2, $3, 'Pending', $4, $5, $6, $7, 0.00, 'Unpaid', $8, $9)
+       ) VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, 0.00, 'Unpaid', $8, $9)
        RETURNING id;`,
       [
         orderNumber,
@@ -307,7 +306,7 @@ export async function createOrder(input: CreateOrderInput, creatorUserId: string
         `INSERT INTO order_items (
            order_id, garment_type, item_name, quantity, unit_price, subtotal,
            fabric_details, special_instructions, item_status, assigned_tailor_id
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9)
          RETURNING id;`,
         [
           orderId,
@@ -337,9 +336,45 @@ export async function createOrder(input: CreateOrderInput, creatorUserId: string
     await client.query(
       `INSERT INTO order_status_history (
          order_id, previous_status, new_status, changed_by, comments
-       ) VALUES ($1, NULL, 'Pending', $2, 'Order created');`,
+       ) VALUES ($1, NULL, 'pending', $2, 'Order created');`,
       [orderId, creatorUserId]
     );
+
+    // 9. Dispatch in-transaction notifications
+    if (customer.user_id) {
+      await createNotification(client, {
+        userId: customer.user_id,
+        title: 'Order Confirmed',
+        message: `Your order #${orderNumber} has been received and confirmed.`,
+        notificationType: 'order_created',
+        relatedOrderId: orderId,
+      });
+    }
+
+    const notifiedTailorIds = new Set<string>();
+    if (input.assigned_tailor_id) {
+      notifiedTailorIds.add(input.assigned_tailor_id);
+      await createNotification(client, {
+        userId: input.assigned_tailor_id,
+        title: 'New Order Assignment',
+        message: `You have been assigned to order #${orderNumber}.`,
+        notificationType: 'tailor_assigned',
+        relatedOrderId: orderId,
+      });
+    }
+
+    for (const item of validatedItems) {
+      if (item.assigned_tailor_id && !notifiedTailorIds.has(item.assigned_tailor_id)) {
+        notifiedTailorIds.add(item.assigned_tailor_id);
+        await createNotification(client, {
+          userId: item.assigned_tailor_id,
+          title: 'Garment Item Assignment',
+          message: `You have been assigned to garment "${item.item_name}" in order #${orderNumber}.`,
+          notificationType: 'tailor_assigned',
+          relatedOrderId: orderId,
+        });
+      }
+    }
 
     await client.query('COMMIT');
 
@@ -395,8 +430,12 @@ export async function getOrders(options: OrderQueryOptions, requestingUser: Auth
     if (!VALID_STATUSES.includes(options.status)) {
       throw new OrderError(400, `Invalid status filter. Allowed values: ${VALID_STATUSES.join(', ')}.`);
     }
-    params.push(options.status);
-    conditions.push(`o.status = $${params.length}`);
+    if (options.status === 'cancelled') {
+      conditions.push(`o.status IN ('cancelled', 'Cancelled')`);
+    } else {
+      params.push(options.status);
+      conditions.push(`o.status = $${params.length}`);
+    }
   }
 
   if (options.customer_id) {
@@ -453,6 +492,7 @@ export async function getOrders(options: OrderQueryOptions, requestingUser: Auth
       o.id,
       o.order_number,
       o.customer_id,
+      c.user_id AS customer_user_id,
       c.full_name AS customer_name,
       c.phone AS customer_phone,
       o.assigned_tailor_id,
@@ -550,6 +590,7 @@ export async function updateOrder(
     // Lock order
     const orderRes = await client.query<{
       id: string;
+      order_number: string;
       status: OrderStatus;
       total_amount: string;
       discount_amount: string;
@@ -560,7 +601,7 @@ export async function updateOrder(
       due_date: string | null;
       notes: string | null;
     }>(
-      `SELECT id, status, total_amount, discount_amount, paid_amount, payment_status,
+      `SELECT id, order_number, status, total_amount, discount_amount, paid_amount, payment_status,
               assigned_tailor_id, priority, due_date, notes
        FROM orders 
        WHERE id = $1 
@@ -579,7 +620,7 @@ export async function updateOrder(
       throw new OrderError(403, 'Only administrators can edit order terms.');
     }
 
-    if (['Completed', 'Cancelled'].includes(order.status)) {
+    if (['completed', 'cancelled', 'Completed', 'Cancelled'].includes(order.status)) {
       throw new OrderError(400, `Cannot update order in "${order.status}" status.`);
     }
 
@@ -662,6 +703,16 @@ export async function updateOrder(
       [assignedTailorId, priority, dueDate, discountAmount, paymentStatus, notes, orderId]
     );
 
+    if (assignedTailorId && assignedTailorId !== order.assigned_tailor_id) {
+      await createNotification(client, {
+        userId: assignedTailorId,
+        title: 'Order Assignment',
+        message: `You have been assigned to order #${order.order_number}.`,
+        notificationType: 'tailor_assigned',
+        relatedOrderId: orderId,
+      });
+    }
+
     await client.query('COMMIT');
     return await fetchOrderDetail(client, orderId);
   } catch (err) {
@@ -701,12 +752,15 @@ export async function changeOrderStatus(
     // Lock order
     const orderRes = await client.query<{
       id: string;
+      order_number: string;
       status: OrderStatus;
       assigned_tailor_id: string | null;
+      customer_user_id: string | null;
     }>(
-      `SELECT id, status, assigned_tailor_id 
-       FROM orders 
-       WHERE id = $1 
+      `SELECT o.id, o.order_number, o.status, o.assigned_tailor_id, c.user_id AS customer_user_id
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id
+       WHERE o.id = $1 
        FOR UPDATE;`,
       [orderId]
     );
@@ -762,6 +816,50 @@ export async function changeOrderStatus(
       [orderId, previousStatus, newStatus, requestingUser.id, input.comments?.trim() || null]
     );
 
+    // 4. Dispatch status change notifications
+    let notifType: NotificationType = 'status_changed';
+    let notifTitle = `Order Status: ${newStatus}`;
+    let notifMsg = `Your order #${currentOrder.order_number} status has been updated to "${newStatus}".`;
+
+    if (newStatus === 'working') {
+      notifTitle = 'Production Started';
+      notifMsg = `Production has started on your order #${currentOrder.order_number}.`;
+    } else if (newStatus === 'completed') {
+      notifType = 'order_completed';
+      notifTitle = 'Order Completed & Ready for Pickup';
+      notifMsg = `Great news! Your order #${currentOrder.order_number} is completed and ready for pickup.`;
+    } else if (newStatus === 'cancelled') {
+      notifType = 'order_cancelled';
+      notifTitle = 'Order Cancelled';
+      notifMsg = `Your order #${currentOrder.order_number} has been cancelled.`;
+    } else if (newStatus === 'pending') {
+      notifTitle = 'Order Status: Pending';
+      notifMsg = `Your order #${currentOrder.order_number} status has been moved back to "pending".`;
+    }
+
+    if (currentOrder.customer_user_id) {
+      await createNotification(client, {
+        userId: currentOrder.customer_user_id,
+        title: notifTitle,
+        message: notifMsg,
+        notificationType: notifType,
+        relatedOrderId: orderId,
+      });
+    }
+
+    if (
+      currentOrder.assigned_tailor_id &&
+      requestingUser.id !== currentOrder.assigned_tailor_id
+    ) {
+      await createNotification(client, {
+        userId: currentOrder.assigned_tailor_id,
+        title: `Order #${currentOrder.order_number} Status Updated`,
+        message: `Order #${currentOrder.order_number} status changed to "${newStatus}".`,
+        notificationType: 'status_changed',
+        relatedOrderId: orderId,
+      });
+    }
+
     await client.query('COMMIT');
     return await fetchOrderDetail(client, orderId);
   } catch (err) {
@@ -790,12 +888,14 @@ export async function assignItemTailor(
 
   const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+
     if (tailorId) {
       await validateTailor(client, tailorId);
     }
 
     const itemRes = await client.query<{ id: string }>(
-      `SELECT id FROM order_items WHERE id = $1 AND order_id = $2;`,
+      `SELECT id FROM order_items WHERE id = $1 AND order_id = $2 FOR UPDATE;`,
       [itemId, orderId]
     );
 
@@ -811,7 +911,31 @@ export async function assignItemTailor(
       [tailorId, itemId, orderId]
     );
 
+    if (tailorId) {
+      const detailsRes = await client.query<{ order_number: string; item_name: string }>(
+        `SELECT o.order_number, oi.item_name
+         FROM orders o
+         JOIN order_items oi ON oi.order_id = o.id
+         WHERE o.id = $1 AND oi.id = $2;`,
+        [orderId, itemId]
+      );
+      if (detailsRes.rows.length > 0) {
+        const d = detailsRes.rows[0];
+        await createNotification(client, {
+          userId: tailorId,
+          title: 'Garment Item Assignment',
+          message: `You have been assigned to garment "${d.item_name}" in order #${d.order_number}.`,
+          notificationType: 'tailor_assigned',
+          relatedOrderId: orderId,
+        });
+      }
+    }
+
+    await client.query('COMMIT');
     return updateRes.rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
   } finally {
     client.release();
   }
@@ -826,6 +950,7 @@ async function fetchOrderDetail(client: pg.PoolClient | pg.Pool, orderId: string
        o.id,
        o.order_number,
        o.customer_id,
+       c.user_id AS customer_user_id,
        c.full_name AS customer_name,
        c.phone AS customer_phone,
        c.email AS customer_email,
@@ -939,6 +1064,7 @@ async function fetchOrderDetail(client: pg.PoolClient | pg.Pool, orderId: string
     customer_id: orderRow.customer_id,
     customer: {
       id: orderRow.customer_id,
+      user_id: orderRow.customer_user_id ?? null,
       full_name: orderRow.customer_name,
       phone: orderRow.customer_phone,
       email: orderRow.customer_email,

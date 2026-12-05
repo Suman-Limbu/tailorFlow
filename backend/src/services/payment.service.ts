@@ -1,6 +1,7 @@
 import { pool } from '../db/pool.js';
 import { isValidUuid } from '../utils/validation.js';
 import { roundCurrency } from '../utils/currency.js';
+import { createNotification } from './notification.service.js';
 import type {
   Payment,
   PaymentMethod,
@@ -43,6 +44,7 @@ interface OrderRow {
   discount_amount: string;
   paid_amount: string;
   payment_status: PaymentStatus;
+  customer_user_id?: string | null;
 }
 
 interface PaymentDbRow {
@@ -116,9 +118,10 @@ export async function recordPayment(
 
     // 1. Lock the order row to prevent concurrent race conditions
     const orderRes = await client.query<OrderRow>(
-      `SELECT id, order_number, status, total_amount, discount_amount, paid_amount, payment_status
-       FROM orders
-       WHERE id = $1
+      `SELECT o.id, o.order_number, o.status, o.total_amount, o.discount_amount, o.paid_amount, o.payment_status, c.user_id AS customer_user_id
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id
+       WHERE o.id = $1
        FOR UPDATE;`,
       [orderId]
     );
@@ -130,7 +133,7 @@ export async function recordPayment(
     const order = orderRes.rows[0];
 
     // Cannot accept new collections on cancelled orders
-    if (order.status === 'Cancelled') {
+    if (order.status.toLowerCase() === 'cancelled') {
       throw new PaymentError(400, 'Cannot record payment for a cancelled order.');
     }
 
@@ -196,9 +199,34 @@ export async function recordPayment(
       [newPaidAmount, newPaymentStatus, orderId]
     );
 
-    await client.query('COMMIT');
-
     const newBalanceDue = roundCurrency(Math.max(0, netPayable - newPaidAmount));
+
+    // Dispatch in-transaction notification
+    if (order.customer_user_id) {
+      await createNotification(client, {
+        userId: order.customer_user_id,
+        title: 'Payment Received',
+        message: `Payment of $${amount.toFixed(2)} received for order #${order.order_number}. Remaining balance: $${newBalanceDue.toFixed(2)}.`,
+        notificationType: 'payment_recorded',
+        relatedOrderId: orderId,
+      });
+    }
+
+    const adminRes = await client.query<{ id: string }>(
+      `SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE AND id != $1;`,
+      [recordedByUserId]
+    );
+    for (const adm of adminRes.rows) {
+      await createNotification(client, {
+        userId: adm.id,
+        title: 'Payment Recorded',
+        message: `Payment of $${amount.toFixed(2)} (${paymentMethod}) recorded for order #${order.order_number}.`,
+        notificationType: 'payment_recorded',
+        relatedOrderId: orderId,
+      });
+    }
+
+    await client.query('COMMIT');
 
     return {
       payment: {
@@ -269,9 +297,10 @@ export async function recordRefund(
 
     // 1. Lock order row
     const orderRes = await client.query<OrderRow>(
-      `SELECT id, order_number, status, total_amount, discount_amount, paid_amount, payment_status
-       FROM orders
-       WHERE id = $1
+      `SELECT o.id, o.order_number, o.status, o.total_amount, o.discount_amount, o.paid_amount, o.payment_status, c.user_id AS customer_user_id
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id
+       WHERE o.id = $1
        FOR UPDATE;`,
       [orderId]
     );
@@ -390,9 +419,34 @@ export async function recordRefund(
       [newPaidAmount, newPaymentStatus, orderId]
     );
 
-    await client.query('COMMIT');
-
     const newBalanceDue = roundCurrency(Math.max(0, netPayable - newPaidAmount));
+
+    // Dispatch in-transaction notification
+    if (order.customer_user_id) {
+      await createNotification(client, {
+        userId: order.customer_user_id,
+        title: 'Refund Processed',
+        message: `A refund of $${refundAmount.toFixed(2)} has been processed for order #${order.order_number}.`,
+        notificationType: 'refund_issued',
+        relatedOrderId: orderId,
+      });
+    }
+
+    const adminRes = await client.query<{ id: string }>(
+      `SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE AND id != $1;`,
+      [recordedByUserId]
+    );
+    for (const adm of adminRes.rows) {
+      await createNotification(client, {
+        userId: adm.id,
+        title: 'Refund Issued',
+        message: `Refund of $${refundAmount.toFixed(2)} issued for order #${order.order_number}.`,
+        notificationType: 'refund_issued',
+        relatedOrderId: orderId,
+      });
+    }
+
+    await client.query('COMMIT');
 
     return {
       refund: {
