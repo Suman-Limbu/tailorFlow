@@ -106,7 +106,7 @@ async function runPaymentTestSuite() {
   const order1Res = await pool.query<{ id: string }>(
     `INSERT INTO orders (
        order_number, customer_id, total_amount, discount_amount, paid_amount, payment_status, status
-     ) VALUES ($1, $2, 150.00, 10.00, 0.00, 'Unpaid', 'Pending')
+     ) VALUES ($1, $2, 150.00, 10.00, 0.00, 'Unpaid', 'pending')
      RETURNING id;`,
     [`ORD-PAY1-${timestamp}`, customerId]
   );
@@ -116,7 +116,7 @@ async function runPaymentTestSuite() {
   const order2Res = await pool.query<{ id: string }>(
     `INSERT INTO orders (
        order_number, customer_id, total_amount, discount_amount, paid_amount, payment_status, status
-     ) VALUES ($1, $2, 100.00, 0.00, 50.00, 'Partial', 'Cancelled')
+     ) VALUES ($1, $2, 100.00, 0.00, 50.00, 'Partial', 'cancelled')
      RETURNING id;`,
     [`ORD-PAY2-${timestamp}`, customerId]
   );
@@ -437,7 +437,7 @@ async function runPaymentTestSuite() {
     const order3Res = await pool.query<{ id: string }>(
       `INSERT INTO orders (
          order_number, customer_id, total_amount, discount_amount, paid_amount, payment_status, status
-       ) VALUES ($1, $2, 50.00, 0.00, 0.00, 'Unpaid', 'Pending')
+       ) VALUES ($1, $2, 50.00, 0.00, 0.00, 'Unpaid', 'pending')
        RETURNING id;`,
       [`ORD-CONCUR-${timestamp}`, customerId]
     );

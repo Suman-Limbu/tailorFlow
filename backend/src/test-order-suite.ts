@@ -316,12 +316,13 @@ async function runOrderTestSuite() {
     assert(order1?.net_payable === 81.0, 'Net payable correctly calculated (91 - 10 = 81.00)');
     assert(order1?.paid_amount === 0.0, 'Paid amount is 0.00');
     assert(order1?.payment_status === 'Unpaid', 'Initial payment status is "Unpaid"');
-    assert(order1?.status === 'Pending', 'Initial order status is "Pending"');
+    assert(order1?.status === 'pending', 'Initial order status is "pending"');
+    assert(order1?.customer?.user_id === null, 'Walk-in customer order has customer.user_id === null');
     assert(order1?.items?.length === 1, 'Contains 1 item');
     assert(order1?.items[0]?.subtotal === 91.0, 'Item subtotal is 91.00');
     assert(order1?.items[0]?.snapshot?.snapshot_data?.chest === 40, 'Measurement snapshot captured and stored');
     assert(order1?.status_history?.length === 1, 'Initial status history recorded');
-    assert(order1?.status_history[0]?.new_status === 'Pending', 'Status history shows initial "Pending"');
+    assert(order1?.status_history[0]?.new_status === 'pending', 'Status history shows initial "pending"');
 
     if (order1?.id) {
       createdOrderIds.push(order1.id);
@@ -406,54 +407,63 @@ async function runOrderTestSuite() {
     // Test 8: Status Workflow State Machine Transitions
     // -------------------------------------------------------------
     console.log('\n--- Scenario 8: Status Workflow Transitions ---');
-    // Illegal jump: Pending -> Completed
+    // Illegal jump: pending -> completed
     const badTransitionRes = await apiRequest(`/api/orders/${order1.id}/status`, {
       method: 'PATCH',
       token: adminToken,
-      body: { status: 'Completed', comments: 'Attempt jump' },
+      body: { status: 'completed', comments: 'Attempt jump' },
     });
-    assert(badTransitionRes.status === 400, 'Illegal transition Pending -> Completed rejected (400 Bad Request)');
+    assert(badTransitionRes.status === 400, 'Illegal transition pending -> completed rejected (400 Bad Request)');
 
-    // Valid transition: Pending -> on work
-    const toOnWorkRes = await apiRequest(`/api/orders/${order1.id}/status`, {
+    // Reject legacy status values on write
+    const legacyStatusRes = await apiRequest(`/api/orders/${order1.id}/status`, {
       method: 'PATCH',
       token: adminToken,
-      body: { status: 'on work', comments: 'Fabrics cut, stitching commenced' },
+      body: { status: 'on work', comments: 'Legacy status attempt' },
     });
-    assert(toOnWorkRes.status === 200, 'Valid transition Pending -> on work returns 200 OK');
-    assert(toOnWorkRes.body.data?.order?.status === 'on work', 'Order status updated to "on work"');
+    assert(legacyStatusRes.status === 400, 'Legacy status "on work" rejected on status update (400 Bad Request)');
 
-    // Valid progression: on work -> Finishing
-    const toFinishingRes = await apiRequest(`/api/orders/${order1.id}/status`, {
+    // Valid transition: pending -> working
+    const toWorkingRes = await apiRequest(`/api/orders/${order1.id}/status`, {
       method: 'PATCH',
       token: adminToken,
-      body: { status: 'Finishing', comments: 'Buttons attached and ironed' },
+      body: { status: 'working', comments: 'Fabrics cut, stitching commenced' },
     });
-    assert(toFinishingRes.status === 200, 'Valid transition on work -> Finishing returns 200 OK');
+    assert(toWorkingRes.status === 200, 'Valid transition pending -> working returns 200 OK');
+    assert(toWorkingRes.body.data?.order?.status === 'working', 'Order status updated to "working"');
 
-    // Valid progression: Finishing -> Ready for Pickup
-    const toPickupRes = await apiRequest(`/api/orders/${order1.id}/status`, {
+    // Valid correction: working -> pending
+    const backToPendingRes = await apiRequest(`/api/orders/${order1.id}/status`, {
       method: 'PATCH',
       token: adminToken,
-      body: { status: 'Ready for Pickup', comments: 'Garment bagged, customer notified' },
+      body: { status: 'pending', comments: 'Customer requested fabric change before cutting' },
     });
-    assert(toPickupRes.status === 200, 'Valid transition Finishing -> Ready for Pickup returns 200 OK');
+    assert(backToPendingRes.status === 200, 'Valid correction working -> pending returns 200 OK');
 
-    // Valid progression: Ready for Pickup -> Completed
+    // Re-enter production: pending -> working
+    const backToWorkingRes = await apiRequest(`/api/orders/${order1.id}/status`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { status: 'working', comments: 'Resumed production' },
+    });
+    assert(backToWorkingRes.status === 200, 'Valid transition pending -> working returns 200 OK');
+
+    // Valid progression: working -> completed
     const toCompletedRes = await apiRequest(`/api/orders/${order1.id}/status`, {
       method: 'PATCH',
       token: adminToken,
-      body: { status: 'Completed', comments: 'Collected by customer' },
+      body: { status: 'completed', comments: 'Finished and ready for pickup' },
     });
-    assert(toCompletedRes.status === 200, 'Valid transition Ready for Pickup -> Completed returns 200 OK');
+    assert(toCompletedRes.status === 200, 'Valid transition working -> completed returns 200 OK');
+    assert(toCompletedRes.body.data?.order?.status === 'completed', 'Order status updated to "completed"');
 
-    // Attempt to transition out of terminal Completed status
+    // Attempt to transition out of terminal completed status
     const fromCompletedRes = await apiRequest(`/api/orders/${order1.id}/status`, {
       method: 'PATCH',
       token: adminToken,
-      body: { status: 'Pending' },
+      body: { status: 'pending' },
     });
-    assert(fromCompletedRes.status === 400, 'Transition out of terminal Completed status rejected (400)');
+    assert(fromCompletedRes.status === 400, 'Transition out of terminal completed status rejected (400)');
 
     // Verify complete status history
     const finalDetailRes = await apiRequest(`/api/orders/${order1.id}`, { token: adminToken });
@@ -465,8 +475,46 @@ async function runOrderTestSuite() {
     // -------------------------------------------------------------
     // Test 9: Item Tailor Assignment & Order Updates
     // -------------------------------------------------------------
-    console.log('\n--- Scenario 9: Item-level Tailor Reassignment ---');
+    console.log('\n--- Scenario 9: Item-level Tailor Reassignment & Transaction Safety ---');
     const item1Id = order2.items[0].id;
+
+    // 9a. Authorization checks
+    const unauthAssignRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
+      method: 'PATCH',
+      body: { assigned_tailor_id: tailor2Id },
+    });
+    assert(unauthAssignRes.status === 401, 'Unauthenticated tailor assignment returns 401 Unauthorized');
+
+    const custAssignRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
+      method: 'PATCH',
+      token: customerToken,
+      body: { assigned_tailor_id: tailor2Id },
+    });
+    assert(custAssignRes.status === 403, 'Customer role attempting tailor assignment returns 403 Forbidden');
+
+    // 9b. Validation checks
+    const invalidTailorRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { assigned_tailor_id: inactiveTailorId },
+    });
+    assert(invalidTailorRes.status === 400, 'Assigning inactive tailor rejected (400 Bad Request)');
+
+    const notTailorRoleRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { assigned_tailor_id: customerUserId },
+    });
+    assert(notTailorRoleRes.status === 400, 'Assigning user without tailor role rejected (400 Bad Request)');
+
+    // 9c. Assignment failure creates no notification
+    const inactNotifs = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1;`,
+      [inactiveTailorId]
+    );
+    assert(inactNotifs.rows[0].count === 0, 'Assignment failure creates no notification');
+
+    // 9d. Successful assignment updates item and creates notification
     const assignTailorRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
       method: 'PATCH',
       token: adminToken,
@@ -474,6 +522,56 @@ async function runOrderTestSuite() {
     });
     assert(assignTailorRes.status === 200, 'Reassigned item tailor to Tailor 2 (returns 200 OK)');
     assert(assignTailorRes.body.data?.item?.assigned_tailor_id === tailor2Id, 'Item assigned_tailor_id updated');
+
+    const tailor2NotifCheck = await pool.query<{ count: string }>(
+      `SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1 AND related_order_id = $2 AND notification_type = 'tailor_assigned';`,
+      [tailor2Id, order2.id]
+    );
+    assert(parseInt(tailor2NotifCheck.rows[0].count, 10) >= 1, 'Tailor 2 received item assignment notification');
+
+    // 9e. Notification creation failure rolls back the assignment
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION fail_notif_assignment_test() RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'Simulated notification insert failure for rollback verification';
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER trg_fail_notif_assignment BEFORE INSERT ON notifications
+      FOR EACH ROW EXECUTE FUNCTION fail_notif_assignment_test();
+    `);
+
+    try {
+      const rollbackAttemptRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { assigned_tailor_id: tailor1Id },
+      });
+      assert(rollbackAttemptRes.status === 500, 'Notification creation failure causes 500 Internal Server Error');
+
+      // Verify the assignment was rolled back and is STILL tailor2Id
+      const checkItemAfterRollback = await pool.query<{ assigned_tailor_id: string }>(
+        `SELECT assigned_tailor_id FROM order_items WHERE id = $1;`,
+        [item1Id]
+      );
+      assert(
+        checkItemAfterRollback.rows[0].assigned_tailor_id === tailor2Id,
+        'Notification failure rolled back item assignment (still assigned to Tailor 2)'
+      );
+    } finally {
+      await pool.query(`
+        DROP TRIGGER IF EXISTS trg_fail_notif_assignment ON notifications;
+        DROP FUNCTION IF EXISTS fail_notif_assignment_test();
+      `);
+    }
+
+    // 9f. Transaction client released correctly: pool remains healthy and accepts subsequent assignment
+    const reassignFinalRes = await apiRequest(`/api/orders/${order2.id}/items/${item1Id}/tailor`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { assigned_tailor_id: tailor1Id },
+    });
+    assert(reassignFinalRes.status === 200, 'Transaction client released correctly; subsequent reassignment succeeds (200 OK)');
+    assert(reassignFinalRes.body.data?.item?.assigned_tailor_id === tailor1Id, 'Final item assignment confirmed to Tailor 1');
 
     // -------------------------------------------------------------
     // Test 10: Financial Consistency on Editing Orders with Payments
@@ -509,6 +607,8 @@ async function runOrderTestSuite() {
   } finally {
     // Clean up created orders (cascades to items, snapshots, status history)
     for (const oid of createdOrderIds) {
+      await pool.query('UPDATE orders SET status = $1 WHERE id = $2;', ['cancelled', oid]);
+      await pool.query('DELETE FROM notifications WHERE related_order_id = $1;', [oid]);
       await pool.query('DELETE FROM orders WHERE id = $1;', [oid]);
     }
     // Clean up profiles

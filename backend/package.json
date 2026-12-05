@@ -8,12 +8,16 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "migrate": "tsx src/db/migrate.ts",
+    "bootstrap:admin": "tsx src/scripts/bootstrap-admin.ts",
     "test:auth": "tsx src/test-auth-suite.ts",
     "test:customer": "tsx src/test-customer-suite.ts",
     "test:measurement": "tsx src/test-measurement-suite.ts",
     "test:order": "tsx src/test-order-suite.ts",
     "test:payment": "tsx src/test-payment-suite.ts",
-    "test": "tsx src/test-auth-suite.ts && tsx src/test-customer-suite.ts && tsx src/test-measurement-suite.ts && tsx src/test-order-suite.ts && tsx src/test-payment-suite.ts"
+    "test:dashboard": "tsx src/test-dashboard-suite.ts",
+    "test:notification": "tsx src/test-notification-suite.ts",
+    "test:limitations": "tsx src/test-remaining-limitations.ts",
+    "test": "tsx src/test-auth-suite.ts && tsx src/test-customer-suite.ts && tsx src/test-measurement-suite.ts && tsx src/test-order-suite.ts && tsx src/test-payment-suite.ts && tsx src/test-dashboard-suite.ts && tsx src/test-notification-suite.ts && tsx src/test-remaining-limitations.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
