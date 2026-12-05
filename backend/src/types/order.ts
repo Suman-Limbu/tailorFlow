@@ -1,10 +1,8 @@
 export type OrderStatus =
-  | 'Pending'
-  | 'on work'
-  | 'Finishing'
-  | 'Ready for Pickup'
-  | 'Completed'
-  | 'Cancelled';
+  | 'pending'
+  | 'working'
+  | 'completed'
+  | 'cancelled';
 
 export type OrderPriority = 'low' | 'normal' | 'high' | 'urgent';
 
@@ -97,6 +95,7 @@ export interface OrderDetail {
   customer_id: string;
   customer: {
     id: string;
+    user_id: string | null;
     full_name: string;
     phone: string;
     email: string | null;
