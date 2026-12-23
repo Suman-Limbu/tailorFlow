@@ -48,3 +48,18 @@ export interface CreateStaffInput {
 export interface CreateStaffResponseData {
   staff: AuthUser;
 }
+
+export interface ForgotPasswordInput {
+  email: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export interface AuthMessageResponse {
+  status: 'success';
+  message: string;
+}

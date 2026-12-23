@@ -11,6 +11,7 @@ interface UserDbRow {
   role: UserRole;
   full_name: string;
   is_active: boolean;
+  token_version: number;
   customer_id: string | null;
 }
 
@@ -48,9 +49,9 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    // Query active user state and linked customer record using parameterized query
+    // Query active user state, token version, and linked customer record using parameterized query
     const result = await pool.query<UserDbRow>(
-      `SELECT u.id, u.email, u.phone, u.role, u.full_name, u.is_active, c.id AS customer_id
+      `SELECT u.id, u.email, u.phone, u.role, u.full_name, u.is_active, u.token_version, c.id AS customer_id
        FROM users u
        LEFT JOIN customers c ON c.user_id = u.id
        WHERE u.id = $1;`,
@@ -72,6 +73,16 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       res.status(403).json({
         status: 'error',
         message: 'Account is deactivated. Please contact the administrator.',
+      });
+      return;
+    }
+
+    // Verify JWT session version (invalidates all pre-reset tokens after password reset)
+    const tokenVersion = typeof payload.tokenVersion === 'number' ? payload.tokenVersion : 0;
+    if (tokenVersion !== dbUser.token_version) {
+      res.status(401).json({
+        status: 'error',
+        message: 'Session is no longer valid. Please log in again.',
       });
       return;
     }

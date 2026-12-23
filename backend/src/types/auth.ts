@@ -5,6 +5,7 @@ export interface AuthTokenPayload {
   email: string | null;
   role: UserRole;
   customerId?: string | null;
+  tokenVersion?: number;
 }
 
 export interface AuthUser {

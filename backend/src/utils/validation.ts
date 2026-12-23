@@ -11,6 +11,44 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(email.trim());
 }
 
+/**
+ * Validates password strength for TailorFlow accounts.
+ * - Minimum 8 characters
+ * - Maximum 72 UTF-8 bytes (bcrypt safe limit)
+ * - At least one letter and one number
+ */
+export function validatePasswordStrength(password: unknown): ValidationResult {
+  if (typeof password !== 'string' || password.length === 0) {
+    return {
+      valid: false,
+      error: 'Password is required.',
+    };
+  }
+
+  if (password.length < 8) {
+    return {
+      valid: false,
+      error: 'Password must be at least 8 characters long.',
+    };
+  }
+
+  if (Buffer.byteLength(password, 'utf8') > 72) {
+    return {
+      valid: false,
+      error: 'Password must not exceed 72 bytes.',
+    };
+  }
+
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return {
+      valid: false,
+      error: 'Password must contain at least one letter and one number.',
+    };
+  }
+
+  return { valid: true };
+}
+
 export interface ValidationResult {
   valid: boolean;
   error?: string;
