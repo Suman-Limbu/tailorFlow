@@ -74,9 +74,12 @@ apiClient.interceptors.response.use(
       const { status, config } = error.response;
       const requestUrl = config?.url || '';
 
-      // Do not clear token or treat invalid credentials as session expiration
+      // Do not clear token or treat invalid credentials / recovery attempts as session expiration
       const isAuthAttempt =
-        requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+        requestUrl.includes('/auth/login') ||
+        requestUrl.includes('/auth/register') ||
+        requestUrl.includes('/auth/forgot-password') ||
+        requestUrl.includes('/auth/reset-password');
 
       if (status === 401 && !isAuthAttempt) {
         removeStoredToken();

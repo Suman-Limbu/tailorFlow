@@ -6,6 +6,8 @@ import { useAuth } from '@/context/AuthContext';
 import { Spinner } from '@/components/ui/Spinner';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { DashboardLayout } from '@/components/layouts/DashboardLayout';
 import { CustomerListPage } from '@/pages/customers/CustomerListPage';
 import { CustomerDetailPage } from '@/pages/customers/CustomerDetailPage';
@@ -82,6 +84,16 @@ export const AppRoutes: React.FC = () => {
           </PublicOnlyRoute>
         }
       />
+      <Route
+        path="/forgot-password"
+        element={
+          <PublicOnlyRoute>
+            <ForgotPasswordPage />
+          </PublicOnlyRoute>
+        }
+      />
+      {/* Reset password stays accessible even if a user already has an active session */}
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* ================================================================= */}
       {/* Admin Routes (Restricted to 'admin' + Wrapped in DashboardLayout)   */}

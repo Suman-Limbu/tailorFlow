@@ -3,10 +3,14 @@ import {
   registerCustomer,
   login,
   createStaffAccount,
+  requestPasswordReset,
+  resetPasswordWithToken,
   AuthError,
   type RegisterCustomerInput,
   type LoginInput,
   type CreateStaffInput,
+  type ForgotPasswordInput,
+  type ResetPasswordInput,
 } from '../services/auth.service.js';
 
 export async function handleRegister(req: Request, res: Response): Promise<void> {
@@ -106,6 +110,65 @@ export async function handleCreateStaff(req: Request, res: Response): Promise<vo
     res.status(500).json({
       status: 'error',
       message: 'Staff account creation failed due to an internal server error',
+    });
+  }
+}
+
+export async function handleForgotPassword(req: Request, res: Response): Promise<void> {
+  try {
+    // Strictly extract only email; ignore any role, userId, or account identifiers
+    const { email } = (req.body ?? {}) as Partial<ForgotPasswordInput>;
+    const result = await requestPasswordReset({ email: email ?? '' });
+
+    res.status(200).json({
+      status: 'success',
+      message: result.message,
+    });
+  } catch (err: unknown) {
+    if (err instanceof AuthError) {
+      res.status(err.statusCode).json({
+        status: 'error',
+        message: err.message,
+      });
+      return;
+    }
+
+    console.error('[auth forgot-password error]', err instanceof Error ? err.message : err);
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to process password reset request due to an internal server error',
+    });
+  }
+}
+
+export async function handleResetPassword(req: Request, res: Response): Promise<void> {
+  try {
+    // Strictly extract only token, newPassword, confirmPassword;
+    // ignore any role, email, userId, or accountId sent by client
+    const { token, newPassword, confirmPassword } = (req.body ?? {}) as Partial<ResetPasswordInput>;
+    const result = await resetPasswordWithToken({
+      token: token ?? '',
+      newPassword: newPassword ?? '',
+      confirmPassword: confirmPassword ?? '',
+    });
+
+    res.status(200).json({
+      status: 'success',
+      message: result.message,
+    });
+  } catch (err: unknown) {
+    if (err instanceof AuthError) {
+      res.status(err.statusCode).json({
+        status: 'error',
+        message: err.message,
+      });
+      return;
+    }
+
+    console.error('[auth reset-password error]', err instanceof Error ? err.message : err);
+    res.status(500).json({
+      status: 'error',
+      message: 'Password reset failed due to an internal server error',
     });
   }
 }

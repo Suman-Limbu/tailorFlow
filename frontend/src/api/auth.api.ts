@@ -7,6 +7,9 @@ import type {
   RegisterInput,
   CreateStaffInput,
   CreateStaffResponseData,
+  ForgotPasswordInput,
+  ResetPasswordInput,
+  AuthMessageResponse,
 } from '@/types/auth';
 
 /**
@@ -43,4 +46,28 @@ export async function getMe(): Promise<GetMeResponseData> {
 export async function createStaff(input: CreateStaffInput): Promise<CreateStaffResponseData> {
   const response = await apiClient.post<ApiSuccessResponse<CreateStaffResponseData>>('/auth/staff', input);
   return response.data.data;
+}
+
+/**
+ * Request a password reset email (self-service for all roles).
+ * Backend endpoint: POST /api/auth/forgot-password
+ */
+export async function forgotPassword(input: ForgotPasswordInput): Promise<AuthMessageResponse> {
+  const response = await apiClient.post<AuthMessageResponse>('/auth/forgot-password', {
+    email: input.email,
+  });
+  return response.data;
+}
+
+/**
+ * Reset password using a single-use reset token.
+ * Backend endpoint: POST /api/auth/reset-password
+ */
+export async function resetPassword(input: ResetPasswordInput): Promise<AuthMessageResponse> {
+  const response = await apiClient.post<AuthMessageResponse>('/auth/reset-password', {
+    token: input.token,
+    newPassword: input.newPassword,
+    confirmPassword: input.confirmPassword,
+  });
+  return response.data;
 }
