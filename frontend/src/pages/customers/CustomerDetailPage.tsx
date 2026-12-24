@@ -10,7 +10,6 @@ import {
   Phone,
   Mail,
   MapPin,
-  FileText,
   Calendar,
   AlertCircle,
   CheckCircle2,
@@ -326,24 +325,6 @@ export const CustomerDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Fitting Notes & Preferences */}
-          <div className="flex items-start gap-3 sm:col-span-2 lg:col-span-3 pt-2">
-            <div className="p-2 rounded-sm bg-amber-50 text-amber-600 shrink-0">
-              <FileText className="h-4 w-4" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs font-medium text-slate-400">
-                Fitting Preferences & Notes
-              </p>
-              <p className="text-slate-700 mt-0.5 leading-relaxed bg-slate-50 p-2.5 rounded-sm border border-slate-200/60 text-xs sm:text-sm">
-                {customer.notes || (
-                  <span className="text-slate-400 italic">
-                    No fitting preferences or special instructions recorded.
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
         </div>
       </Card>
 
@@ -506,7 +487,7 @@ export const CustomerDetailPage: React.FC = () => {
                   {/* Dimensions Metric Chips Grid */}
                   <div className="py-3.5">
                     <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                      Dimensions (in / cm)
+                      Dimensions (inches)
                     </p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {Object.entries(profile.measurements || {}).map(

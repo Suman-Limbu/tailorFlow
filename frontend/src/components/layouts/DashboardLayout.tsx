@@ -1,7 +1,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+
 import {
+  ChevronDown, LogOut, Menu, 
   Scissors,
   LayoutDashboard,
   ClipboardList,
@@ -10,8 +12,7 @@ import {
   CreditCard,
   Bell,
   Package,
-  LogOut,
-  Menu,
+
   X,
   User as UserIcon,
 } from 'lucide-react';
@@ -56,6 +57,7 @@ const roleBadgeVariants: Record<UserRole, 'info' | 'warning' | 'neutral'> = {
 };
 
 export const DashboardLayout: React.FC = () => {
+  const [profileOpen, setProfileOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -96,8 +98,8 @@ export const DashboardLayout: React.FC = () => {
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-30 border-r border-border bg-sidebar text-sidebar-foreground">
 
         {/* Brand Header */}
-        <div className="flex h-16 shrink-0 items-center gap-3 px-6 border-b border-sidebar-border">
-          <div className="flex h-10 w-10 items-center justify-center rounded-sm bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
+        <div className="flex h-16 shrink-0 items-center gap-1 px-6 border-b border-sidebar-border">
+          <div className="flex h-10 w-10 items-center justify-center rounded-sm  text-sidebar-primary shadow-xs">
             <Scissors className="h-5 w-5 -rotate-45" />
           </div>
 
@@ -112,7 +114,7 @@ export const DashboardLayout: React.FC = () => {
         </div>
 
         {/* Navigation List */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1 ">
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-2 ">
           {navItems.map((item) => (
             <NavLink
               key={item.href}
@@ -122,7 +124,7 @@ export const DashboardLayout: React.FC = () => {
                 cn(
                   'group flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                    ? 'bg-sidebar-accent text-primary font-semibold'
                     : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground'
                 )
               }
@@ -133,7 +135,7 @@ export const DashboardLayout: React.FC = () => {
                     className={cn(
                       'h-5 w-5 shrink-0 transition-colors',
                       isActive
-                        ? 'text-sidebar-accent-foreground'
+                        ? 'text-primary'
                         : 'text-sidebar-foreground/60 group-hover:text-sidebar-foreground'
                     )}
                   />
@@ -144,25 +146,7 @@ export const DashboardLayout: React.FC = () => {
           ))}
         </nav>
 
-        {/* Sidebar Footer: User Card */}
-        <div className="p-3 border-t border-sidebar-border bg-sidebar/80">
-          <div className="flex items-center gap-3 px-2 py-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-sidebar-accent-foreground text-sm font-bold">
-              {user?.full_name ? user.full_name.charAt(0).toUpperCase() : <UserIcon className="h-4 w-4" />}
-            </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-sidebar-foreground truncate">
-                {user?.full_name || 'User'}
-              </p>
-              <div className="mt-0.5">
-                <Badge variant={badgeVariant} size="sm">
-                  {role}
-                </Badge>
-              </div>
-            </div>
-          </div>
-        </div>
       </aside>
 
       {/* Mobile Off-Canvas Drawer */}
@@ -267,75 +251,91 @@ export const DashboardLayout: React.FC = () => {
       {/* Main Workspace Area */}
       <div className="flex flex-col flex-1 md:pl-64 min-w-0 min-h-screen bg-gray-200/40">
 
-        {/* Header Bar */}
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/95 backdrop-blur-xs px-4 sm:px-6">
+    {/* Header Bar */}
+<header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/95 backdrop-blur-xs px-4 sm:px-6">
 
-          {/* Left: Hamburger menu toggle on mobile */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="md:hidden flex h-10 w-10 items-center justify-center rounded-sm border border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-              aria-label="Open mobile navigation"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+  {/* Left: Hamburger menu toggle on mobile */}
+  <div className="flex items-center gap-3">
+    <button
+      type="button"
+      onClick={() => setMobileOpen(true)}
+      className="md:hidden flex h-10 w-10 items-center justify-center rounded-sm border border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+      aria-label="Open mobile navigation"
+    >
+      <Menu className="h-5 w-5" />
+    </button>
+  </div>
 
-            {/* Mobile Branding */}
-            <div className="flex md:hidden items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-sm bg-primary text-primary-foreground shadow-xs">
-                <Scissors className="h-4 w-4 -rotate-45" />
-              </div>
-              <span className="text-base font-bold text-foreground leading-none">
-                TailorFlow
-              </span>
-            </div>
+  {/* Right Header Actions */}
+  <div className="flex items-center gap-3">
 
-            {/* Desktop Role Indicator */}
-            <div className="hidden md:flex items-center gap-2">
-              <span className="text-sm font-semibold text-foreground capitalize">
-                {role} Portal
-              </span>
-            </div>
+    <NotificationBell />
+
+    {/* Vertical Divider */}
+    <div className="h-6 w-px bg-border" aria-hidden="true" />
+
+    {/* Profile Dropdown */}
+    <div className="relative">
+
+      {/* Profile Toggle */}
+      <button
+        type="button"
+        onClick={() => setProfileOpen((prev) => !prev)}
+        className="flex items-center gap-2 rounded-md p-1.5 hover:bg-muted transition-colors cursor-pointer"
+        aria-label="Toggle profile menu"
+        aria-expanded={profileOpen}
+      >
+        {/* Profile Image or Initial */}
+        {user?.profile_image ? (
+          <img
+            src={user.profile_image}
+            alt={user.full_name}
+            className="h-9 w-9 rounded-full object-cover border border-border"
+          />
+        ) : (
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-semibold">
+            {user?.full_name?.charAt(0).toUpperCase() || "U"}
           </div>
+        )}
 
-          {/* Right Header Actions */}
-          <div className="flex items-center gap-3">
+        {/* Name and Role */}
+        <div className="hidden sm:flex flex-col text-left">
+          <span className="text-xs font-semibold text-foreground leading-tight">
+            {user?.full_name}
+          </span>
+          <span className="text-[11px] text-muted-foreground capitalize mt-0.5">
+            {role}
+          </span>
+        </div>
 
-            <NotificationBell />
+        {/* Dropdown Arrow */}
+        <ChevronDown
+          className={`h-4 w-4 text-muted-foreground transition-transform ${
+            profileOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
 
-            {/* Vertical Divider */}
-            <div className="h-6 w-px bg-border" aria-hidden="true" />
+      {/* Dropdown Content */}
+      {profileOpen && (
+        <div className="absolute right-0 top-full mt-2 w-44 rounded-md border border-border bg-card shadow-lg p-1 z-50">
+          <button
+            type="button"
+            onClick={() => {
+              setProfileOpen(false);
+              handleLogout();
+            }}
+            className="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-sm text-destructive hover:bg-muted transition-colors cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </button>
+        </div>
+      )}
 
-            {/* User Profile Pill */}
-            <div className="hidden sm:flex items-center gap-2.5 pl-1 md:hidden">
-              <div className="flex flex-col text-right">
-                <span className="text-xs font-semibold text-foreground leading-tight">
-                  {user?.full_name}
-                </span>
-                <span className="text-[11px] text-muted-foreground capitalize leading-none mt-0.5">
-                  {role}
-                </span>
-              </div>
-
-              <Badge variant={badgeVariant} size="sm">
-                {role}
-              </Badge>
-            </div>
-
-            {/* Logout Action Button */}
-            <Button
-              type="button"
-              onClick={handleLogout}
-            >
-            <div className="flex gap-2 items-center">
-                <LogOut className="h-4 w-4" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </div>
-            </Button>
-          </div>
-        </header>
-
+    </div>
+  </div>
+</header>
         {/* Content Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />

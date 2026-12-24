@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -127,18 +128,11 @@ export const OrderListPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isTailor ? "Assigned Garments & Orders" : "Order Management"}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {isTailor
-              ? "Track cutting, stitching, and progress for your assigned tailoring orders"
-              : "Create, monitor production progress, and track customer orders"}
-          </p>
-        </div>
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+          Order overview
+        </h1>
 
         {!isTailor && (
           <Button
@@ -153,48 +147,51 @@ export const OrderListPage: React.FC = () => {
         )}
       </div>
 
-      {/* Filter and Search Bar */}
+      {/* Orders Container */}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        {/* Table Toolbar */}
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between"
+        >
+          {/* Search Box */}
+          <div className="relative w-full lg:max-w-sm">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
 
-      <form
-        onSubmit={handleSearchSubmit}
-        className="flex flex-col md:flex-row justify-between md:items-center gap-4 md:gap-0 "
-      >
-        {/* Search Box */}
-        <div className="relative max-w-md w-full">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <Input
-            type="text"
-            placeholder="Search by order #, customer, or phone..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className=" h-10 pl-9 pr-9 max-w-sm"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchInput("");
-                setSearchQuery("");
-                setPage(1);
-              }}
-              className="absolute right-18 top-1/2 -translate-y-1/2 rounded-full bg-gray-200 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-              title="Clear search"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+            <Input
+              type="text"
+              placeholder="Search by order #, customer, or phone..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="h-10 pl-9 pr-9"
+            />
 
-        <div className="flex justify-between gap-2 w-full max-w-xs">
-          {/* Status Filter */}
-          <div className="max-w-1/2 ">
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput("");
+                  setSearchQuery("");
+                  setPage(1);
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                title="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            {/* Status Filter */}
             <Select
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value as OrderStatus | "");
                 setPage(1);
               }}
-              className=" rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 cursor-pointer"
+              className="w-full cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 sm:w-auto"
             >
               {STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -202,17 +199,15 @@ export const OrderListPage: React.FC = () => {
                 </option>
               ))}
             </Select>
-          </div>
 
-          {/* Priority Filter & Filter Action */}
-          <div className="max-w-1/2">
+            {/* Priority Filter */}
             <Select
               value={priorityFilter}
               onChange={(e) => {
                 setPriorityFilter(e.target.value as OrderPriority | "");
                 setPage(1);
               }}
-              className="w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 cursor-pointer"
+              className="w-full cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 sm:w-auto"
             >
               {PRIORITY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -221,31 +216,22 @@ export const OrderListPage: React.FC = () => {
               ))}
             </Select>
 
-            {/* <Button type="submit" variant="secondary" size="md">
-            Filter
-          </Button> */}
+            {/* Reset Filters */}
+            {isFiltersActive && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="whitespace-nowrap px-2 py-2 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
-        </div>
-      </form>
+        </form>
 
-      {isFiltersActive && (
-        <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>Filtered view active</span>
-          <button
-            type="button"
-            onClick={handleClearFilters}
-            className="text-indigo-600 hover:text-indigo-800 font-medium cursor-pointer"
-          >
-            Reset all filters
-          </button>
-        </div>
-      )}
-
-      {/* Orders Container */}
-      <div className="space-y-4">
         {/* Loading Spinner */}
         {isLoading && (
-          <div className="rounded-sm border border-slate-200 bg-white p-12 flex flex-col items-center justify-center text-slate-400">
+          <div className="flex flex-col items-center justify-center p-12 text-slate-400">
             <Spinner size="lg" />
             <p className="mt-3 text-sm font-medium text-slate-600">
               Loading orders...
@@ -255,10 +241,10 @@ export const OrderListPage: React.FC = () => {
 
         {/* Error State */}
         {!isLoading && isError && (
-          <div className="rounded-sm border border-rose-200 bg-rose-50 p-6 flex flex-col items-center justify-center text-center text-rose-800">
-            <AlertCircle className="h-8 w-8 text-rose-600 mb-2" />
-            <p className="font-semibold text-sm">Failed to load orders</p>
-            <p className="text-xs text-rose-700 mt-1 max-w-sm">
+          <div className="flex flex-col items-center justify-center p-6 text-center text-rose-800">
+            <AlertCircle className="mb-2 h-8 w-8 text-rose-600" />
+            <p className="text-sm font-semibold">Failed to load orders</p>
+            <p className="mt-1 max-w-sm text-xs text-rose-700">
               {error instanceof Error ? error.message : "An error occurred."}
             </p>
             <Button
@@ -274,18 +260,21 @@ export const OrderListPage: React.FC = () => {
 
         {/* Empty State */}
         {!isLoading && !isError && orders.length === 0 && (
-          <div className="rounded-sm border border-slate-200 bg-white p-12 flex flex-col items-center justify-center text-center">
-            <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+          <div className="flex flex-col items-center justify-center p-12 text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
               <Package className="h-6 w-6" />
             </div>
+
             <h3 className="text-base font-semibold text-slate-900">
               No orders found
             </h3>
-            <p className="mt-1 text-xs sm:text-sm text-slate-500 max-w-sm">
+
+            <p className="mt-1 max-w-sm text-xs text-slate-500 sm:text-sm">
               {isFiltersActive
                 ? "No tailoring orders match your current filter criteria."
                 : "No orders have been recorded in the system yet."}
             </p>
+
             <div className="mt-5 flex gap-2">
               {isFiltersActive ? (
                 <Button
@@ -313,105 +302,108 @@ export const OrderListPage: React.FC = () => {
 
         {/* Orders Table */}
         {!isLoading && !isError && orders.length > 0 && (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Order #</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead className="text-right">Net Payable</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {orders.map((order) => (
-                <TableRow
-                  key={order.id}
-                  onClick={() => handleRowClick(order.id)}
-                  className="cursor-pointer hover:bg-slate-50/80 transition-colors"
-                >
-                  {/* Order Number & Items */}
-                  <TableCell>
-                    <div>
-                      <p className=" font-bold text-slate-900 hover:text-indigo-600 transition-colors">
-                        {order.order_number}
-                      </p>
-                      <span className="inline-block text-xs text-slate-400 mt-0.5">
-                        {order.item_count}{" "}
-                        {order.item_count === 1 ? "garment" : "garments"}
-                      </span>
-                    </div>
-                  </TableCell>
-
-                  {/* Customer */}
-                  <TableCell>
-                    <div>
-                      <p className="font-semibold text-slate-800 text-xs sm:text-sm">
-                        {order.customer_name}
-                      </p>
-                      <p className=" text-xs text-slate-400 mt-0.5">
-                        {order.customer_phone}
-                      </p>
-                    </div>
-                  </TableCell>
-
-                  {/* Workflow Status */}
-                  <TableCell>
-                    <OrderStatusBadge status={order.status} />
-                  </TableCell>
-
-                  {/* Priority */}
-                  <TableCell>
-                    <OrderPriorityBadge priority={order.priority} />
-                  </TableCell>
-
-                  {/* Due Date */}
-                  <TableCell className="text-xs sm:text-sm text-slate-600">
-                    <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                      {formatDate(order.due_date)}
-                    </span>
-                  </TableCell>
-
-                  {/* Net Amount */}
-                  <TableCell className="text-right font-bold text-slate-900 text-xs sm:text-sm">
-                    {formatCurrency(order.net_payable)}
-                  </TableCell>
-
-                  {/* Payment Status */}
-                  <TableCell>
-                    <PaymentStatusBadge status={order.payment_status} />
-                  </TableCell>
-
-                  {/* Actions */}
-                  <TableCell className="text-right">
-                    <div
-                      className="flex items-center justify-end"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleRowClick(order.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-sm transition-colors cursor-pointer"
-                        title="View Order Details"
-                      >
-                        <span>Details</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </TableCell>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Order #</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Priority</TableHead>
+                  <TableHead>Due Date</TableHead>
+                  <TableHead className="text-right">Net Payable</TableHead>
+                  <TableHead>Payment</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+
+              <TableBody>
+                {orders.map((order) => (
+                  <TableRow
+                    key={order.id}
+                    onClick={() => handleRowClick(order.id)}
+                    className="cursor-pointer transition-colors hover:bg-slate-50/80"
+                  >
+                    {/* Order Number & Items */}
+                    <TableCell>
+                      <div>
+                        <p className="font-bold text-slate-900 transition-colors hover:text-indigo-600">
+                          {order.order_number}
+                        </p>
+                        <span className="mt-0.5 inline-block text-xs text-slate-400">
+                          {order.item_count}{" "}
+                          {order.item_count === 1 ? "garment" : "garments"}
+                        </span>
+                      </div>
+                    </TableCell>
+
+                    {/* Customer */}
+                    <TableCell>
+                      <div>
+                        <p className="text-xs font-semibold text-slate-800 sm:text-sm">
+                          {order.customer_name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          {order.customer_phone}
+                        </p>
+                      </div>
+                    </TableCell>
+
+                    {/* Workflow Status */}
+                    <TableCell>
+                      <OrderStatusBadge status={order.status} />
+                    </TableCell>
+
+                    {/* Priority */}
+                    <TableCell>
+                      <OrderPriorityBadge priority={order.priority} />
+                    </TableCell>
+
+                    {/* Due Date */}
+                    <TableCell className="text-xs text-slate-600 sm:text-sm">
+                      <span className="flex items-center gap-1.5 whitespace-nowrap">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        {formatDate(order.due_date)}
+                      </span>
+                    </TableCell>
+
+                    {/* Net Amount */}
+                    <TableCell className="text-right text-xs font-bold text-slate-900 sm:text-sm">
+                      {formatCurrency(order.net_payable)}
+                    </TableCell>
+
+                    {/* Payment Status */}
+                    <TableCell>
+                      <PaymentStatusBadge status={order.payment_status} />
+                    </TableCell>
+
+                    {/* Actions */}
+                    <TableCell className="text-right">
+                      <div
+                        className="flex items-center justify-end"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleRowClick(order.id)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold text-indigo-600 transition-colors hover:bg-indigo-50 hover:text-indigo-800"
+                          title="View Order Details"
+                        >
+                          <span>Details</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
 
         {/* Pagination Bar */}
         {!isLoading && !isError && pagination && pagination.totalPages > 1 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-2 py-1 text-xs sm:text-sm text-slate-600">
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 sm:flex-row sm:text-sm">
             <p>
               Showing{" "}
               <span className="font-semibold text-slate-900">
@@ -439,7 +431,7 @@ export const OrderListPage: React.FC = () => {
                 Previous
               </Button>
 
-              <span className="text-xs font-medium px-2 text-slate-700">
+              <span className="px-2 text-xs font-medium text-slate-700">
                 Page {pagination.page} of {pagination.totalPages}
               </span>
 
