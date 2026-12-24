@@ -313,7 +313,7 @@ const MeasurementForm: React.FC<MeasurementFormProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
           <div>
             <h4 className="text-sm font-semibold text-slate-800">
-              Measurement Dimensions (inches / cm)
+              Measurement Dimensions (inches)
             </h4>
             <p className="text-xs text-slate-500">
               Provide positive numbers (&gt; 0 and &le; 300)

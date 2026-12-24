@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Users,
   ChevronLeft,
+  RotateCcw,
 } from 'lucide-react';
 import { getCustomers } from '@/api/customer.api';
 import type { Customer, GenderType } from '@/types/customer';
@@ -37,15 +38,14 @@ export const CustomerListPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [search, setSearch] = useState('');
   const [genderFilter, setGenderFilter] = useState<GenderType | ''>('');
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
-  // Query customers with active filters and pagination
+  // Query customers with search, gender filter, and pagination
   const {
     data,
     isLoading,
@@ -54,12 +54,12 @@ export const CustomerListPage: React.FC = () => {
     refetch,
     isPlaceholderData,
   } = useQuery({
-    queryKey: ['customers', { page, limit, search: searchQuery, gender: genderFilter }],
+    queryKey: ['customers', { page, limit, search, gender: genderFilter }],
     queryFn: () =>
       getCustomers({
         page,
         limit,
-        search: searchQuery || undefined,
+        search: search.trim() || undefined,
         gender: genderFilter || undefined,
       }),
     placeholderData: (previousData) => previousData,
@@ -68,15 +68,8 @@ export const CustomerListPage: React.FC = () => {
   const customers = data?.customers ?? [];
   const pagination = data?.pagination;
 
-  const handleSearchSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setSearchQuery(searchInput.trim());
-    setPage(1);
-  };
-
   const handleClearSearch = () => {
-    setSearchInput('');
-    setSearchQuery('');
+    setSearch('');
     setPage(1);
   };
 
@@ -96,80 +89,94 @@ export const CustomerListPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Customer Registry
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            View, search, and manage customer contact details and measurement profiles
-          </p>
-        </div>
+    <div className="space-y-5 pb-12">
+      {/* Top Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+          Customer overview
+        </h1>
 
-        <Button
-          onClick={handleOpenCreateModal}
-          variant="primary"
-          size="md"
-          leftIcon={<UserPlus className="h-4 w-4" />}
-          className="self-start sm:self-auto shrink-0"
-        >
-          Add Customer
-        </Button>
-      </div>
-
-      {/* Filter & Search Bar */}
-      <Card className="p-4 border-slate-200">
-        <form
-          onSubmit={handleSearchSubmit}
-          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
-        >
-          {/* Search Box */}
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by name, phone, or email..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full rounded-sm border border-slate-300 bg-white pl-9 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={handleClearSearch}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-                title="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Gender Filter Dropdown */}
-          <div className="sm:w-48 shrink-0">
-            <select
-              value={genderFilter}
-              onChange={(e) => {
-                setGenderFilter(e.target.value as GenderType | '');
-                setPage(1);
-              }}
-              className="w-full rounded-sm border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
-            >
-              <option value="">All Genders</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-
-          {/* Search Action Button */}
-          <Button type="submit" variant="secondary" size="md">
-            Filter
+        <div className="flex items-center gap-2">
+          {isPlaceholderData && (
+            <span role="status" className="text-xs text-slate-400">
+              Updating...
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isLoading}
+            leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+          >
+            Refresh
           </Button>
-        </form>
-      </Card>
+          <Button
+            onClick={handleOpenCreateModal}
+            variant="primary"
+            size="sm"
+            leftIcon={<UserPlus className="h-3.5 w-3.5" />}
+            className="!bg-orange-600 hover:!bg-orange-700"
+          >
+            Add Customer
+          </Button>
+        </div>
+      </header>
+
+      {/* Customer Directory */}
+      <section aria-label="Customer directory">
+        <Card className="p-5 border-slate-200 bg-white shadow-none space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                aria-label="Search customers"
+                placeholder="Search by name, phone, or email..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full pl-9 pr-9 py-2 text-xs rounded-md border border-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 bg-white"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  title="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 self-start sm:self-auto">
+              {[
+                { value: '', label: 'All Customers' },
+                { value: 'male', label: 'Male' },
+                { value: 'female', label: 'Female' },
+                { value: 'other', label: 'Other' },
+              ].map((filter) => (
+                <button
+                  key={filter.label}
+                  type="button"
+                  onClick={() => {
+                    setGenderFilter(filter.value as GenderType | '');
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                    genderFilter === filter.value
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
       {/* Main Customers Table Container */}
       <div className="space-y-4">
@@ -212,13 +219,20 @@ export const CustomerListPage: React.FC = () => {
               No customers found
             </h3>
             <p className="mt-1 text-xs sm:text-sm text-slate-500 max-w-sm">
-              {searchQuery || genderFilter
-                ? 'No customer records match your filter criteria. Try adjusting or clearing your filters.'
+              {search || genderFilter
+                ? 'No customer records match your search or gender selection.'
                 : 'No customer profiles have been registered yet. Add your first customer to get started.'}
             </p>
             <div className="mt-5 flex gap-2">
-              {searchQuery || genderFilter ? (
-                <Button variant="outline" size="sm" onClick={handleClearSearch}>
+              {search || genderFilter ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    handleClearSearch();
+                    setGenderFilter('');
+                  }}
+                >
                   Clear Filters
                 </Button>
               ) : (
@@ -237,7 +251,8 @@ export const CustomerListPage: React.FC = () => {
 
         {/* Table View */}
         {!isLoading && !isError && customers.length > 0 && (
-          <Table>
+          <div className="overflow-x-auto">
+            <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-64">Customer Name</TableHead>
@@ -337,11 +352,12 @@ export const CustomerListPage: React.FC = () => {
               ))}
             </TableBody>
           </Table>
+          </div>
         )}
 
         {/* Pagination Bar */}
         {!isLoading && !isError && pagination && pagination.totalPages > 1 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-2 py-1 text-xs sm:text-sm text-slate-600">
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
             <p>
               Showing{' '}
               <span className="font-semibold text-slate-900">
@@ -382,6 +398,8 @@ export const CustomerListPage: React.FC = () => {
           </div>
         )}
       </div>
+        </Card>
+      </section>
 
       {/* Customer Create / Edit Modal */}
       <CustomerModal
